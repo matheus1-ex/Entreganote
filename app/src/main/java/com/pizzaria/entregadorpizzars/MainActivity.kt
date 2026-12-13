@@ -60,17 +60,21 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import com.pizzaria.entregadorpizzars.data.local.AppDatabase
 import com.pizzaria.entregadorpizzars.model.Disponivel
 import com.pizzaria.entregadorpizzars.model.Pedido
 import com.pizzaria.entregadorpizzars.model.StatusPedido
 import com.pizzaria.entregadorpizzars.ui.TelaAtualizacao
 import com.pizzaria.entregadorpizzars.ui.TelaNotificacoes
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 private val FundoTela = Color(0xFFECECEC)
-private val VermelhoHeader = Color(0xFFB71414)
+private val VermelhoHeader = Color(0xFF880909)
 private val AzulBotaoStatus = Color(0xFF0A5C75)
 private val BadgeAmarelo = Color(0xFFFFB703)
 private val BadgeAzul = Color(0xFF1D4ED8)
@@ -119,6 +123,11 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             var rotaAtual by remember { mutableStateOf(RotaPrincipal.PRINCIPAL) }
 
+            var nomeEntregador by remember { mutableStateOf(nomeRecebido) }
+            var telefoneEntregador by remember { mutableStateOf(telefoneRecebido) }
+            var obsEntregador by remember { mutableStateOf(obsRecebida) }
+            var veiculoEntregador by remember { mutableStateOf(veiculoRecebido) }
+
             var situacao by remember {
                 mutableStateOf(
                     SituacaoEntregador(
@@ -132,10 +141,46 @@ class MainActivity : ComponentActivity() {
 
             var pedidosNotificados by remember { mutableStateOf(emptyList<Pedido>()) }
 
+            LaunchedEffect(idRecebido) {
+                val idNumerico = idRecebido.trim().toIntOrNull() ?: return@LaunchedEffect
+                val dao = AppDatabase.obterInstancia(context).entregadorDao()
+
+                val salvoNoBanco = withContext(Dispatchers.IO) {
+                    val encontrado = dao.buscarPorId(idNumerico)
+                    if (encontrado != null) {
+                        dao.sincronizarSituacao(
+                            id = encontrado.id,
+                            disponibilidade = encontrado.disponibilidade,
+                            statusPedido = encontrado.statusPedido,
+                            sincronizadoEm = System.currentTimeMillis()
+                        )
+                    }
+                    encontrado
+                }
+
+                if (salvoNoBanco != null) {
+                    nomeEntregador = salvoNoBanco.Nome
+                    telefoneEntregador = salvoNoBanco.Telefone
+                    obsEntregador = salvoNoBanco.Observacao
+                    veiculoEntregador = salvoNoBanco.veiculo.exibicao
+
+                    val avisoBanco = when {
+                        salvoNoBanco.Observacao.isNotBlank() -> salvoNoBanco.Observacao
+                        else -> "Ativo (${salvoNoBanco.veiculo.exibicao})"
+                    }
+
+                    situacao = situacao.copy(
+                        aviso = avisoBanco,
+                        statusPedido = salvoNoBanco.statusPedido,
+                        textoDisponibilidade = salvoNoBanco.disponibilidade.name.lowercase()
+                    )
+                }
+            }
+
             when (rotaAtual) {
                 RotaPrincipal.PRINCIPAL -> {
                     TelaPrincipal(
-                        nomeEntregador = nomeRecebido,
+                        nomeEntregador = nomeEntregador,
                         idEntregador = idRecebido,
                         situacao = situacao,
                         pedidosNotificados = pedidosNotificados,
@@ -148,11 +193,13 @@ class MainActivity : ComponentActivity() {
                         onSair = {
                             val intentLogin = Intent(context, LoginActivity::class.java).apply {
                                 putExtra("EXTRA_ID_ENTREGADOR", idRecebido)
-                                putExtra("EXTRA_NOME_ENTREGADOR", nomeRecebido)
-                                putExtra("EXTRA_TELEFONE_ENTREGADOR", telefoneRecebido)
-                                putExtra("EXTRA_OBS_ENTREGADOR", obsRecebida)
-                                if (veiculoRecebido != null) putExtra("EXTRA_VEICULO_ENTREGADOR", veiculoRecebido)
-                                putExtra("EXTRA_DISPONIBILIDADE_ENTREGADOR", disponibilidadeRecebida)
+                                putExtra("EXTRA_NOME_ENTREGADOR", nomeEntregador)
+                                putExtra("EXTRA_TELEFONE_ENTREGADOR", telefoneEntregador)
+                                putExtra("EXTRA_OBS_ENTREGADOR", obsEntregador)
+                                if (veiculoEntregador != null) {
+                                    putExtra("EXTRA_VEICULO_ENTREGADOR", veiculoEntregador)
+                                }
+                                putExtra("EXTRA_DISPONIBILIDADE_ENTREGADOR", situacao.textoDisponibilidade)
                             }
                             context.startActivity(intentLogin)
                             finish()
@@ -178,6 +225,26 @@ class MainActivity : ComponentActivity() {
                         onAtualizar = { novaSituacao ->
                             situacao = novaSituacao
                             rotaAtual = RotaPrincipal.PRINCIPAL
+
+                            val idNumerico = idRecebido.trim().toIntOrNull()
+                            if (idNumerico != null) {
+                                val disponibilidadeEnum = Disponivel.entries.firstOrNull {
+                                    it.name.equals(novaSituacao.textoDisponibilidade, ignoreCase = true) ||
+                                            it.exibicao.equals(novaSituacao.textoDisponibilidade, ignoreCase = true)
+                                } ?: Disponivel.DISPONIVEL
+
+                                lifecycleScope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        val dao = AppDatabase.obterInstancia(context).entregadorDao()
+                                        dao.sincronizarSituacao(
+                                            id = idNumerico,
+                                            disponibilidade = disponibilidadeEnum,
+                                            statusPedido = novaSituacao.statusPedido,
+                                            sincronizadoEm = System.currentTimeMillis()
+                                        )
+                                    }
+                                }
+                            }
                         }
                     )
                 }
@@ -285,7 +352,7 @@ fun TelaPrincipal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 40.dp))
-                    .background(Color(0xFF9D0909))
+                    .background(Color(0xFFD50707))
                     .padding(horizontal = 16.dp, vertical = 40.dp)
             ) {
                 IconButton(
@@ -308,7 +375,7 @@ fun TelaPrincipal(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF8A0606)),
+                            .background(Color(0xFF830606)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

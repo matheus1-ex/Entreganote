@@ -39,9 +39,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import com.pizzaria.entregadorpizzars.data.local.AppDatabase
+import com.pizzaria.entregadorpizzars.data.EntregadorEntity
 import com.pizzaria.entregadorpizzars.model.Disponivel
 import com.pizzaria.entregadorpizzars.model.Entregador
+import com.pizzaria.entregadorpizzars.model.StatusPedido
 import com.pizzaria.entregadorpizzars.model.TipoVeiculo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 private val FundoCadastroClaro = Color(0xFFF6F6F6)
@@ -68,18 +75,45 @@ class CadastroActivity : ComponentActivity() {
                         veiculo = veiculo,
                         disponibilidade = disponibilidade
                     )
-                    val novoId = Random.nextInt(100000, 999999).toString()
 
-                    val intentMain = Intent(context, MainActivity::class.java).apply {
-                        putExtra("EXTRA_ID_ENTREGADOR", novoId)
-                        putExtra("EXTRA_NOME_ENTREGADOR", novoEntregador.Nome)
-                        putExtra("EXTRA_TELEFONE_ENTREGADOR", novoEntregador.Telefone)
-                        putExtra("EXTRA_OBS_ENTREGADOR", novoEntregador.Observacao)
-                        putExtra("EXTRA_VEICULO_ENTREGADOR", novoEntregador.veiculo.exibicao)
-                        putExtra("EXTRA_DISPONIBILIDADE_ENTREGADOR", novoEntregador.disponibilidade.name.lowercase())
+                    lifecycleScope.launch {
+                        val dao = AppDatabase.obterInstancia(context).entregadorDao()
+
+                        val (novoId, entidadeSalva) = withContext(Dispatchers.IO) {
+                            var idGerado = Random.nextInt(100000, 999999)
+                            while (dao.buscarPorId(idGerado) != null) {
+                                idGerado = Random.nextInt(100000, 999999)
+                            }
+
+                            val agora = System.currentTimeMillis()
+                            val entity = EntregadorEntity(
+                                id = idGerado,
+                                Nome = novoEntregador.Nome,
+                                Telefone = novoEntregador.Telefone,
+                                Observacao = novoEntregador.Observacao,
+                                veiculo = novoEntregador.veiculo,
+                                disponibilidade = novoEntregador.disponibilidade,
+                                statusPedido = StatusPedido.NENHUMA_ENTREGA,
+                                ultimaSincronizacaoMillis = agora
+                            )
+                            dao.inserir(entity)
+                            idGerado to entity
+                        }
+
+                        val intentMain = Intent(context, MainActivity::class.java).apply {
+                            putExtra("EXTRA_ID_ENTREGADOR", novoId.toString())
+                            putExtra("EXTRA_NOME_ENTREGADOR", entidadeSalva.Nome)
+                            putExtra("EXTRA_TELEFONE_ENTREGADOR", entidadeSalva.Telefone)
+                            putExtra("EXTRA_OBS_ENTREGADOR", entidadeSalva.Observacao)
+                            putExtra("EXTRA_VEICULO_ENTREGADOR", entidadeSalva.veiculo.exibicao)
+                            putExtra(
+                                "EXTRA_DISPONIBILIDADE_ENTREGADOR",
+                                entidadeSalva.disponibilidade.name.lowercase()
+                            )
+                        }
+                        context.startActivity(intentMain)
+                        finish()
                     }
-                    context.startActivity(intentMain)
-                    finish()
                 }
             )
         }

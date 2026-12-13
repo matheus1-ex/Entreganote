@@ -40,7 +40,13 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import com.pizzaria.entregadorpizzars.data.local.AppDatabase
+import com.pizzaria.entregadorpizzars.data.EntregadorEntity
 import com.pizzaria.entregadorpizzars.ui.RecorteCurvoBase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val FundoClaroLogin = Color(0xFFE5E4E4)
 private val VermelhoAcesso = Color(0xFFBD0707)
@@ -52,34 +58,55 @@ class LoginActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val idGerado = intent.getStringExtra("EXTRA_ID_ENTREGADOR")
-        val nomeGerado = intent.getStringExtra("EXTRA_NOME_ENTREGADOR") ?: "João"
-        val telefoneGerado = intent.getStringExtra("EXTRA_TELEFONE_ENTREGADOR").orEmpty()
-        val obsGerada = intent.getStringExtra("EXTRA_OBS_ENTREGADOR").orEmpty()
-        val veiculoGerado = intent.getStringExtra("EXTRA_VEICULO_ENTREGADOR")
-        val dispGerada = intent.getStringExtra("EXTRA_DISPONIBILIDADE_ENTREGADOR")
 
         setContent {
             val context = LocalContext.current
 
             TelaLoginPrototipo(
                 codigoInicial = idGerado.orEmpty(),
-                onAcessar = { codigoDigitado ->
+                onAcessar = { codigoDigitado, onResultado ->
                     val limpo = codigoDigitado.trim()
-                    val existe = limpo == "109480" || (!idGerado.isNullOrBlank() && limpo == idGerado)
-                    if (existe) {
-                        val intentMain = Intent(context, MainActivity::class.java).apply {
-                            putExtra("EXTRA_ID_ENTREGADOR", limpo)
-                            putExtra("EXTRA_NOME_ENTREGADOR", if (limpo == idGerado) nomeGerado else "João")
-                            putExtra("EXTRA_TELEFONE_ENTREGADOR", telefoneGerado)
-                            putExtra("EXTRA_OBS_ENTREGADOR", obsGerada)
-                            if (veiculoGerado != null) putExtra("EXTRA_VEICULO_ENTREGADOR", veiculoGerado)
-                            if (dispGerada != null) putExtra("EXTRA_DISPONIBILIDADE_ENTREGADOR", dispGerada)
+                    val codigoNumerico = limpo.toIntOrNull()
+
+                    if (codigoNumerico == null) {
+                        onResultado(false)
+                        return@TelaLoginPrototipo
+                    }
+
+                    lifecycleScope.launch {
+                        val dao = AppDatabase.obterInstancia(context).entregadorDao()
+
+                        val entregador: EntregadorEntity? = withContext(Dispatchers.IO) {
+                            val encontrado = dao.buscarPorId(codigoNumerico)
+                            if (encontrado != null) {
+                                dao.sincronizarSituacao(
+                                    id = encontrado.id,
+                                    disponibilidade = encontrado.disponibilidade,
+                                    statusPedido = encontrado.statusPedido,
+                                    sincronizadoEm = System.currentTimeMillis()
+                                )
+                            }
+                            encontrado
                         }
-                        context.startActivity(intentMain)
-                        finish()
-                        true
-                    } else {
-                        false
+
+                        if (entregador != null) {
+                            val intentMain = Intent(context, MainActivity::class.java).apply {
+                                putExtra("EXTRA_ID_ENTREGADOR", entregador.id.toString())
+                                putExtra("EXTRA_NOME_ENTREGADOR", entregador.Nome)
+                                putExtra("EXTRA_TELEFONE_ENTREGADOR", entregador.Telefone)
+                                putExtra("EXTRA_OBS_ENTREGADOR", entregador.Observacao)
+                                putExtra("EXTRA_VEICULO_ENTREGADOR", entregador.veiculo.exibicao)
+                                putExtra(
+                                    "EXTRA_DISPONIBILIDADE_ENTREGADOR",
+                                    entregador.disponibilidade.name.lowercase()
+                                )
+                            }
+                            context.startActivity(intentMain)
+                            finish()
+                            onResultado(true)
+                        } else {
+                            onResultado(false)
+                        }
                     }
                 },
                 onAbrirCadastro = {
@@ -93,7 +120,7 @@ class LoginActivity : ComponentActivity() {
 @Composable
 fun TelaLoginPrototipo(
     codigoInicial: String = "",
-    onAcessar: (String) -> Boolean,
+    onAcessar: (String, (Boolean) -> Unit) -> Unit,
     onAbrirCadastro: () -> Unit
 ) {
     var codigo by remember(codigoInicial) { mutableStateOf(codigoInicial) }
@@ -167,8 +194,12 @@ fun TelaLoginPrototipo(
                 onClick = {
                     if (codigo.isBlank()) {
                         erro = "Digite o seu código de acesso."
-                    } else if (!onAcessar(codigo)) {
-                        erro = "Código não encontrado. Cadastre-se abaixo."
+                    } else {
+                        onAcessar(codigo) { encontrado ->
+                            if (!encontrado) {
+                                erro = "Código não encontrado. Cadastre-se abaixo."
+                            }
+                        }
                     }
                 },
                 modifier = Modifier
@@ -214,7 +245,7 @@ fun TelaLoginPrototipo(
 @Composable
 fun TelaLoginPrototipoPreview() {
     TelaLoginPrototipo(
-        onAcessar = { true },
+        onAcessar = { _, onResultado -> onResultado(true) },
         onAbrirCadastro = {}
     )
 }
