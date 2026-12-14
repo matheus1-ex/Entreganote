@@ -6,11 +6,11 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_entregador"
+        android:icon="@mipmap/ic_entreganote"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_entregador_round"
+        android:roundIcon="@mipmap/ic_entreganote_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.EntregadorPizzars">
+        android:theme="@style/Theme.Entreganote">
         <activity
             android:name=".LoginActivity"
             android:exported="true">
