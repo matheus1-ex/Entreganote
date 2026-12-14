@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.pizzaria.entreganote"
+    namespace = "com.delivery.entreganote"
     compileSdk {
         version = release(37)
     }
