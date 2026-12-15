@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -36,13 +38,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import com.delivery.entreganote.data.local.AppDatabase
 import com.delivery.entreganote.data.EntregadorEntity
+import com.delivery.entreganote.data.local.AppDatabase
 import com.delivery.entreganote.ui.RecorteCurvoBase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,18 +62,14 @@ class LoginActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val idGerado = intent.getStringExtra("EXTRA_ID_ENTREGADOR")
-
         setContent {
             val context = LocalContext.current
 
             TelaLoginPrototipo(
-                codigoInicial = idGerado.orEmpty(),
-                onAcessar = { codigoDigitado, onResultado ->
-                    val limpo = codigoDigitado.trim()
-                    val codigoNumerico = limpo.toIntOrNull()
+                onAcessar = { senhaDigitada, onResultado ->
+                    val senhaLimpa = senhaDigitada.trim()
 
-                    if (codigoNumerico == null) {
+                    if (senhaLimpa.isEmpty()) {
                         onResultado(false)
                         return@TelaLoginPrototipo
                     }
@@ -77,29 +78,13 @@ class LoginActivity : ComponentActivity() {
                         val dao = AppDatabase.obterInstancia(context).entregadorDao()
 
                         val entregador: EntregadorEntity? = withContext(Dispatchers.IO) {
-                            val encontrado = dao.buscarPorId(codigoNumerico)
-                            if (encontrado != null) {
-                                dao.sincronizarSituacao(
-                                    id = encontrado.id,
-                                    disponibilidade = encontrado.disponibilidade,
-                                    statusPedido = encontrado.statusPedido,
-                                    sincronizadoEm = System.currentTimeMillis()
-                                )
-                            }
-                            encontrado
+                            dao.buscarPorSenha(senhaLimpa)
                         }
 
                         if (entregador != null) {
                             val intentMain = Intent(context, MainActivity::class.java).apply {
                                 putExtra("EXTRA_ID_ENTREGADOR", entregador.id.toString())
                                 putExtra("EXTRA_NOME_ENTREGADOR", entregador.Nome)
-                                putExtra("EXTRA_TELEFONE_ENTREGADOR", entregador.Telefone)
-                                putExtra("EXTRA_OBS_ENTREGADOR", entregador.Observacao)
-                                putExtra("EXTRA_VEICULO_ENTREGADOR", entregador.veiculo.exibicao)
-                                putExtra(
-                                    "EXTRA_DISPONIBILIDADE_ENTREGADOR",
-                                    entregador.disponibilidade.name.lowercase()
-                                )
                             }
                             context.startActivity(intentMain)
                             finish()
@@ -119,11 +104,11 @@ class LoginActivity : ComponentActivity() {
 
 @Composable
 fun TelaLoginPrototipo(
-    codigoInicial: String = "",
     onAcessar: (String, (Boolean) -> Unit) -> Unit,
     onAbrirCadastro: () -> Unit
 ) {
-    var codigo by remember(codigoInicial) { mutableStateOf(codigoInicial) }
+    var senha by remember { mutableStateOf("") }
+    var mostrarSenha by remember { mutableStateOf(false) }
     var erro by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -134,17 +119,19 @@ fun TelaLoginPrototipo(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(380.dp)
+                .height(350.dp)
                 .clip(RecorteCurvoBase)
-                .background(Color(0xFF2B2B2B)),
-            contentAlignment = Alignment.BottomStart
+                .background(Color(0xFF8F0404)),
+            contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.entregador_editado),
+                painter = painterResource(id = R.drawable.logo_entreganote),
                 contentDescription = "Foto do entregador",
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter, // mantém o rosto e o boné enquadrados no topo
-                modifier = Modifier.fillMaxSize()
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier
+                    .size(190.dp) // ajusta este valor para maior ou menor
+                    .padding(bottom = 28.dp)
             )
         }
 
@@ -155,22 +142,39 @@ fun TelaLoginPrototipo(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Digite seu código de acesso:",
+                text = "Digite SUA SENHA",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color(0xFF770505)
             )
 
             OutlinedTextField(
-                value = codigo,
+                value = senha,
                 onValueChange = {
-                    codigo = it
+                    senha = it
                     erro = null
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(30.dp),
-                placeholder = { Text("XXXXXX", color = Color.Gray) },
+                placeholder = { Text("••••••••", color = Color.Gray) },
+                visualTransformation = if (mostrarSenha) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                trailingIcon = {
+                    Text(
+                        text = if (mostrarSenha) "Ocultar" else "Ver",
+                        color = VermelhoAcesso,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .padding(end = 14.dp)
+                            .clickable { mostrarSenha = !mostrarSenha }
+                    )
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = CinzaCampo,
                     unfocusedContainerColor = CinzaCampo,
@@ -192,12 +196,12 @@ fun TelaLoginPrototipo(
 
             Button(
                 onClick = {
-                    if (codigo.isBlank()) {
-                        erro = "Digite o seu código de acesso."
+                    if (senha.isBlank()) {
+                        erro = "Digite a sua senha."
                     } else {
-                        onAcessar(codigo) { encontrado ->
+                        onAcessar(senha) { encontrado ->
                             if (!encontrado) {
-                                erro = "Código não encontrado. Cadastre-se abaixo."
+                                erro = "Senha incorreta ou não cadastrada."
                             }
                         }
                     }

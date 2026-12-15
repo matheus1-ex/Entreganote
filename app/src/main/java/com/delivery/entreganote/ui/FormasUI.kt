@@ -45,7 +45,7 @@ val FormaCirculo: Shape = CircleShape
 fun ImagemCircularUi(
     modifier: Modifier = Modifier,
     tamanho: Dp = 300.dp,
-    @DrawableRes imagemRes: Int = R.drawable.entregador_editado,
+    @DrawableRes imagemRes: Int = R.drawable.logo_entreganote,
     corFundo: Color = Color(0xFF2B2B2B),
     corBorda: Color = Color.White,
     larguraBorda: Dp = 0.dp

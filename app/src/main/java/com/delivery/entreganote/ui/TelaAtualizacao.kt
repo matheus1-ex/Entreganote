@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.delivery.entreganote.R
 import com.delivery.entreganote.SituacaoEntregador
-import com.delivery.entreganote.model.Disponivel
 import com.delivery.entreganote.model.StatusPedido
 
 private val FundoCinza = Color(0xFFECECEC)
@@ -62,10 +61,8 @@ fun TelaAtualizacao(
         mutableStateOf(if (situacaoAtual.aviso == "nulo") "" else situacaoAtual.aviso)
     }
     var statusSelecionado by remember { mutableStateOf<StatusPedido?>(null) }
-    var disponibilidadeSelecionada by remember { mutableStateOf<Disponivel?>(null) }
 
     var menuStatusAberto by remember { mutableStateOf(false) }
-    var menuDisponivelAberto by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -178,37 +175,6 @@ fun TelaAtualizacao(
                 }
             }
 
-            // Campo 4: Dropdown você está disponível?
-            CampoFormulario(rotulo = "você está disponível?") {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    SeletorPill(
-                        texto = disponibilidadeSelecionada?.let { textoDisponivel(it) }
-                            ?: "Você está disponível?",
-                        selecionado = disponibilidadeSelecionada != null,
-                        onClick = { menuDisponivelAberto = true }
-                    )
-
-                    DropdownMenu(
-                        expanded = menuDisponivelAberto,
-                        onDismissRequest = { menuDisponivelAberto = false },
-                        modifier = Modifier
-                            .background(Color.White)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Disponivel.entries.forEach { disp ->
-                            ItemEnumColorido(
-                                texto = textoDisponivel(disp),
-                                corFundo = corDaDisponibilidade(disp),
-                                onClick = {
-                                    disponibilidadeSelecionada = disp
-                                    menuDisponivelAberto = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(12.dp))
 
             // Botão "Atualizar"
@@ -217,10 +183,7 @@ fun TelaAtualizacao(
                     val novaSituacao = SituacaoEntregador(
                         idPedido = idPedido.ifBlank { situacaoAtual.idPedido },
                         aviso = aviso.ifBlank { situacaoAtual.aviso },
-                        statusPedido = statusSelecionado ?: situacaoAtual.statusPedido,
-                        textoDisponibilidade = disponibilidadeSelecionada?.let {
-                            textoDisponivel(it).lowercase()
-                        } ?: situacaoAtual.textoDisponibilidade
+                        statusPedido = statusSelecionado ?: situacaoAtual.statusPedido
                     )
                     onAtualizar(novaSituacao)
                 },
@@ -327,17 +290,6 @@ private fun corDoStatus(status: StatusPedido): Color = when (status) {
     StatusPedido.SAIU_PARA_ENTREGAR -> Color(0xFF0066B2)
     StatusPedido.ENTREGUE -> Color(0xFF38B000)
     StatusPedido.CANCELADO -> Color(0xFFC10000)
-}
-
-private fun textoDisponivel(disp: Disponivel): String = when (disp.name) {
-    "DISPONIVEL" -> "Disponível"
-    "INDISPONIVEL" -> "Indisponível"
-    else -> disp.name
-}
-
-private fun corDaDisponibilidade(disp: Disponivel): Color = when (disp.name) {
-    "DISPONIVEL" -> Color(0xFF38B000)
-    else -> Color(0xFFC10000)
 }
 
 @Preview(showBackground = true)

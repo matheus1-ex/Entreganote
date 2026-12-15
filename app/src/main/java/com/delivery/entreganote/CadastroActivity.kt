@@ -1,14 +1,13 @@
 package com.delivery.entreganote
 
-import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,11 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -35,17 +33,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import com.delivery.entreganote.data.local.AppDatabase
 import com.delivery.entreganote.data.EntregadorEntity
-import com.delivery.entreganote.model.Disponivel
-import com.delivery.entreganote.model.Entregador
+import com.delivery.entreganote.data.local.AppDatabase
 import com.delivery.entreganote.model.StatusPedido
-import com.delivery.entreganote.model.TipoVeiculo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,19 +65,14 @@ class CadastroActivity : ComponentActivity() {
                 onVoltarLogin = {
                     finish()
                 },
-                onCadastrar = { nome, telefone, observacao, veiculo, disponibilidade ->
-                    val novoEntregador = Entregador(
-                        Nome = nome.trim().ifEmpty { "Entregador" },
-                        Telefone = telefone.trim(),
-                        Observacao = observacao.trim(),
-                        veiculo = veiculo,
-                        disponibilidade = disponibilidade
-                    )
+                onCadastrar = { nome, senha ->
+                    val nomeLimpo = nome.trim().ifEmpty { "Entregador" }
+                    val senhaLimpa = senha.trim()
 
                     lifecycleScope.launch {
                         val dao = AppDatabase.obterInstancia(context).entregadorDao()
 
-                        val (novoId, entidadeSalva) = withContext(Dispatchers.IO) {
+                        val [novoId, entidadeSalva] = withContext(Dispatchers.IO) {
                             var idGerado = Random.nextInt(100000, 999999)
                             while (dao.buscarPorId(idGerado) != null) {
                                 idGerado = Random.nextInt(100000, 999999)
@@ -88,11 +81,10 @@ class CadastroActivity : ComponentActivity() {
                             val agora = System.currentTimeMillis()
                             val entity = EntregadorEntity(
                                 id = idGerado,
-                                Nome = novoEntregador.Nome,
-                                Telefone = novoEntregador.Telefone,
-                                Observacao = novoEntregador.Observacao,
-                                veiculo = novoEntregador.veiculo,
-                                disponibilidade = novoEntregador.disponibilidade,
+                                Nome = nomeLimpo,
+                                Telefone = "",
+                                Observacao = " ",
+                                Senha = senhaLimpa,
                                 statusPedido = StatusPedido.NENHUMA_ENTREGA,
                                 ultimaSincronizacaoMillis = agora
                             )
@@ -100,19 +92,29 @@ class CadastroActivity : ComponentActivity() {
                             idGerado to entity
                         }
 
+                        Toast.makeText(
+                            context,
+                            "Cadastro realizado! Faça login com sua senha.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        finish()
+
+                        /*
+                        // Se preferir abrir a MainActivity direto após cadastrar, use este bloco:
                         val intentMain = Intent(context, MainActivity::class.java).apply {
                             putExtra("EXTRA_ID_ENTREGADOR", novoId.toString())
                             putExtra("EXTRA_NOME_ENTREGADOR", entidadeSalva.Nome)
                             putExtra("EXTRA_TELEFONE_ENTREGADOR", entidadeSalva.Telefone)
-                            putExtra("EXTRA_OBS_ENTREGADOR", entidadeSalva.Observacao)
-                            putExtra("EXTRA_VEICULO_ENTREGADOR", entidadeSalva.veiculo.exibicao)
+                            putExtra("EXTRA_OBS_ENTREGADOR", "")
+                            putExtra("EXTRA_VEICULO_ENTREGADOR", TipoVeiculo.MOTO.exibicao)
                             putExtra(
                                 "EXTRA_DISPONIBILIDADE_ENTREGADOR",
-                                entidadeSalva.disponibilidade.name.lowercase()
+                                Disponivel.DISPONIVEL.name.lowercase()
                             )
                         }
                         context.startActivity(intentMain)
                         finish()
+                        */
                     }
                 }
             )
@@ -123,18 +125,12 @@ class CadastroActivity : ComponentActivity() {
 @Composable
 fun TelaCadastroPrototipo(
     onVoltarLogin: () -> Unit,
-    onCadastrar: (String, String, String, TipoVeiculo, Disponivel) -> Unit
+    onCadastrar: (String, String) -> Unit
 ) {
     var nome by remember { mutableStateOf("") }
-    var telefone by remember { mutableStateOf("") }
-    var observacao by remember { mutableStateOf("") }
-
-    var veiculoSelecionado by remember { mutableStateOf<TipoVeiculo?>(null) }
-    var menuVeiculoAberto by remember { mutableStateOf(false) }
-
-    var disponibilidadeSelecionada by remember { mutableStateOf<Disponivel?>(null) }
-    var menuDispAberto by remember { mutableStateOf(false) }
-
+    var senha by remember { mutableStateOf("") }
+    var confirmarSenha by remember { mutableStateOf("") }
+    var mostrarSenha by remember { mutableStateOf(false) }
     var erro by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -176,15 +172,32 @@ fun TelaCadastroPrototipo(
         )
 
         OutlinedTextField(
-            value = telefone,
+            value = senha,
             onValueChange = {
-                telefone = it
+                senha = it
                 erro = null
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(30.dp),
-            placeholder = { Text("Telefone", color = Color.Gray) },
+            placeholder = { Text("Senha", color = Color.Gray) },
+            visualTransformation = if (mostrarSenha) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                Text(
+                    text = if (mostrarSenha) "Ocultar" else "Ver",
+                    color = VermelhoCadastroBtn,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .padding(end = 14.dp)
+                        .clickable { mostrarSenha = !mostrarSenha }
+                )
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CinzaCampoCadastro,
                 unfocusedContainerColor = CinzaCampoCadastro,
@@ -194,15 +207,21 @@ fun TelaCadastroPrototipo(
         )
 
         OutlinedTextField(
-            value = observacao,
+            value = confirmarSenha,
             onValueChange = {
-                observacao = it
+                confirmarSenha = it
                 erro = null
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(30.dp),
-            placeholder = { Text("Observação", color = Color.Gray) },
+            placeholder = { Text("Confirmar senha", color = Color.Gray) },
+            visualTransformation = if (mostrarSenha) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = CinzaCampoCadastro,
                 unfocusedContainerColor = CinzaCampoCadastro,
@@ -210,78 +229,6 @@ fun TelaCadastroPrototipo(
                 unfocusedBorderColor = Color.Transparent
             )
         )
-
-        Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = veiculoSelecionado?.exibicao.orEmpty(),
-                onValueChange = {},
-                readOnly = true,
-                enabled = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { menuVeiculoAberto = true },
-                singleLine = true,
-                shape = RoundedCornerShape(30.dp),
-                placeholder = { Text("Selecione o veículo", color = Color.Gray) },
-                trailingIcon = { Text("▾", color = VermelhoCadastroBtn, fontSize = 30.sp) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    disabledContainerColor = CinzaCampoCadastro,
-                    disabledTextColor = Color(0xFF222222),
-                    disabledBorderColor = Color.Transparent
-                )
-            )
-            DropdownMenu(
-                expanded = menuVeiculoAberto,
-                onDismissRequest = { menuVeiculoAberto = false }
-            ) {
-                TipoVeiculo.entries.forEach { tipo ->
-                    DropdownMenuItem(
-                        text = { Text(tipo.exibicao) },
-                        onClick = {
-                            veiculoSelecionado = tipo
-                            menuVeiculoAberto = false
-                            erro = null
-                        }
-                    )
-                }
-            }
-        }
-
-        Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = disponibilidadeSelecionada?.name?.lowercase().orEmpty(),
-                onValueChange = {},
-                readOnly = true,
-                enabled = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { menuDispAberto = true },
-                singleLine = true,
-                shape = RoundedCornerShape(30.dp),
-                placeholder = { Text("Você está disponível?", color = Color.Gray) },
-                trailingIcon = { Text("▾", color = VermelhoCadastroBtn, fontSize = 30.sp) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    disabledContainerColor = CinzaCampoCadastro,
-                    disabledTextColor = Color(0xFF222222),
-                    disabledBorderColor = Color.Transparent
-                )
-            )
-            DropdownMenu(
-                expanded = menuDispAberto,
-                onDismissRequest = { menuDispAberto = false }
-            ) {
-                Disponivel.entries.forEach { disp ->
-                    DropdownMenuItem(
-                        text = { Text(disp.name.lowercase()) },
-                        onClick = {
-                            disponibilidadeSelecionada = disp
-                            menuDispAberto = false
-                            erro = null
-                        }
-                    )
-                }
-            }
-        }
 
         if (erro != null) {
             Text(
@@ -296,16 +243,22 @@ fun TelaCadastroPrototipo(
 
         Button(
             onClick = {
-                if (nome.isBlank()) {
-                    erro = "Preencha o seu nome."
-                } else {
-                    onCadastrar(
-                        nome,
-                        telefone,
-                        observacao,
-                        veiculoSelecionado ?: TipoVeiculo.MOTO,
-                        disponibilidadeSelecionada ?: Disponivel.DISPONIVEL
-                    )
+                when {
+                    nome.isBlank() -> {
+                        erro = "Preencha o seu nome."
+                    }
+                    senha.isBlank() -> {
+                        erro = "Digite uma senha."
+                    }
+                    senha.length < 4 -> {
+                        erro = "A senha deve ter pelo menos 4 caracteres."
+                    }
+                    confirmarSenha != senha -> {
+                        erro = "As senhas não conferem."
+                    }
+                    else -> {
+                        onCadastrar(nome, senha)
+                    }
                 }
             },
             modifier = Modifier
@@ -340,6 +293,6 @@ fun TelaCadastroPrototipo(
 fun TelaCadastroPrototipoPreview() {
     TelaCadastroPrototipo(
         onVoltarLogin = {},
-        onCadastrar = { _, _, _, _, _ -> }
+        onCadastrar = { _, _ -> }
     )
 }

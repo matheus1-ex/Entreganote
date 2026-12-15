@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Entregador(Pizzar\'s)"
+rootProject.name = "Entreganote"
 include(":app")

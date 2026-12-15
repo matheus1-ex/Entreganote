@@ -61,8 +61,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import com.delivery.entreganote.data.EntregadorEntity
 import com.delivery.entreganote.data.local.AppDatabase
-import com.delivery.entreganote.model.Disponivel
 import com.delivery.entreganote.model.Pedido
 import com.delivery.entreganote.model.StatusPedido
 import com.delivery.entreganote.ui.TelaAtualizacao
@@ -77,7 +77,6 @@ private val FundoTela = Color(0xFFECECEC)
 private val VermelhoHeader = Color(0xFF880909)
 private val AzulBotaoStatus = Color(0xFF0A5C75)
 private val BadgeAmarelo = Color(0xFFFFB703)
-private val BadgeAzul = Color(0xFF1D4ED8)
 
 private enum class RotaPrincipal {
     PRINCIPAL,
@@ -96,8 +95,7 @@ fun saudacaoPorHorario(
 data class SituacaoEntregador(
     val idPedido: String = "0",
     val aviso: String = "nulo",
-    val statusPedido: StatusPedido = StatusPedido.NENHUMA_ENTREGA,
-    val textoDisponibilidade: String = Disponivel.DISPONIVEL.name.lowercase()
+    val statusPedido: StatusPedido = StatusPedido.NENHUMA_ENTREGA
 )
 
 class MainActivity : ComponentActivity() {
@@ -107,34 +105,23 @@ class MainActivity : ComponentActivity() {
 
         val nomeRecebido = intent.getStringExtra("EXTRA_NOME_ENTREGADOR") ?: "João"
         val idRecebido = intent.getStringExtra("EXTRA_ID_ENTREGADOR") ?: "109480"
-        val telefoneRecebido = intent.getStringExtra("EXTRA_TELEFONE_ENTREGADOR").orEmpty()
         val obsRecebida = intent.getStringExtra("EXTRA_OBS_ENTREGADOR").orEmpty()
-        val veiculoRecebido = intent.getStringExtra("EXTRA_VEICULO_ENTREGADOR")
-        val disponibilidadeRecebida = intent.getStringExtra("EXTRA_DISPONIBILIDADE_ENTREGADOR")
-            ?: Disponivel.DISPONIVEL.name.lowercase()
-
-        val avisoInicial = when {
-            obsRecebida.isNotBlank() -> obsRecebida
-            veiculoRecebido != null -> "Ativo ($veiculoRecebido)"
-            else -> "nulo"
-        }
+        val avisoInicial = obsRecebida.ifBlank { "nulo" }
 
         setContent {
             val context = LocalContext.current
             var rotaAtual by remember { mutableStateOf(RotaPrincipal.PRINCIPAL) }
 
+            var entregadorAtual by remember { mutableStateOf<EntregadorEntity?>(null) }
             var nomeEntregador by remember { mutableStateOf(nomeRecebido) }
-            var telefoneEntregador by remember { mutableStateOf(telefoneRecebido) }
             var obsEntregador by remember { mutableStateOf(obsRecebida) }
-            var veiculoEntregador by remember { mutableStateOf(veiculoRecebido) }
 
             var situacao by remember {
                 mutableStateOf(
                     SituacaoEntregador(
                         idPedido = "0",
                         aviso = avisoInicial,
-                        statusPedido = StatusPedido.NENHUMA_ENTREGA,
-                        textoDisponibilidade = disponibilidadeRecebida
+                        statusPedido = StatusPedido.NENHUMA_ENTREGA
                     )
                 )
             }
@@ -146,33 +133,17 @@ class MainActivity : ComponentActivity() {
                 val dao = AppDatabase.obterInstancia(context).entregadorDao()
 
                 val salvoNoBanco = withContext(Dispatchers.IO) {
-                    val encontrado = dao.buscarPorId(idNumerico)
-                    if (encontrado != null) {
-                        dao.sincronizarSituacao(
-                            id = encontrado.id,
-                            disponibilidade = encontrado.disponibilidade,
-                            statusPedido = encontrado.statusPedido,
-                            sincronizadoEm = System.currentTimeMillis()
-                        )
-                    }
-                    encontrado
+                    dao.buscarPorId(idNumerico)
                 }
 
                 if (salvoNoBanco != null) {
+                    entregadorAtual = salvoNoBanco
                     nomeEntregador = salvoNoBanco.Nome
-                    telefoneEntregador = salvoNoBanco.Telefone
                     obsEntregador = salvoNoBanco.Observacao
-                    veiculoEntregador = salvoNoBanco.veiculo.exibicao
-
-                    val avisoBanco = when {
-                        salvoNoBanco.Observacao.isNotBlank() -> salvoNoBanco.Observacao
-                        else -> "Ativo (${salvoNoBanco.veiculo.exibicao})"
-                    }
 
                     situacao = situacao.copy(
-                        aviso = avisoBanco,
-                        statusPedido = salvoNoBanco.statusPedido,
-                        textoDisponibilidade = salvoNoBanco.disponibilidade.name.lowercase()
+                        aviso = salvoNoBanco.Observacao.ifBlank { "nulo" },
+                        statusPedido = salvoNoBanco.statusPedido
                     )
                 }
             }
@@ -194,12 +165,7 @@ class MainActivity : ComponentActivity() {
                             val intentLogin = Intent(context, LoginActivity::class.java).apply {
                                 putExtra("EXTRA_ID_ENTREGADOR", idRecebido)
                                 putExtra("EXTRA_NOME_ENTREGADOR", nomeEntregador)
-                                putExtra("EXTRA_TELEFONE_ENTREGADOR", telefoneEntregador)
                                 putExtra("EXTRA_OBS_ENTREGADOR", obsEntregador)
-                                if (veiculoEntregador != null) {
-                                    putExtra("EXTRA_VEICULO_ENTREGADOR", veiculoEntregador)
-                                }
-                                putExtra("EXTRA_DISPONIBILIDADE_ENTREGADOR", situacao.textoDisponibilidade)
                             }
                             context.startActivity(intentLogin)
                             finish()
@@ -226,22 +192,33 @@ class MainActivity : ComponentActivity() {
                             situacao = novaSituacao
                             rotaAtual = RotaPrincipal.PRINCIPAL
 
+                            val baseEntregador = entregadorAtual
                             val idNumerico = idRecebido.trim().toIntOrNull()
-                            if (idNumerico != null) {
-                                val disponibilidadeEnum = Disponivel.entries.firstOrNull {
-                                    it.name.equals(novaSituacao.textoDisponibilidade, ignoreCase = true) ||
-                                            it.exibicao.equals(novaSituacao.textoDisponibilidade, ignoreCase = true)
-                                } ?: Disponivel.DISPONIVEL
+
+                            if (baseEntregador != null) {
+                                val atualizado = baseEntregador.copy(
+                                    statusPedido = novaSituacao.statusPedido
+                                )
+                                entregadorAtual = atualizado
 
                                 lifecycleScope.launch {
                                     withContext(Dispatchers.IO) {
                                         val dao = AppDatabase.obterInstancia(context).entregadorDao()
-                                        dao.sincronizarSituacao(
-                                            id = idNumerico,
-                                            disponibilidade = disponibilidadeEnum,
-                                            statusPedido = novaSituacao.statusPedido,
-                                            sincronizadoEm = System.currentTimeMillis()
-                                        )
+                                        dao.atualizar(atualizado)
+                                    }
+                                }
+                            } else if (idNumerico != null) {
+                                lifecycleScope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        val dao = AppDatabase.obterInstancia(context).entregadorDao()
+                                        val encontrado = dao.buscarPorId(idNumerico)
+                                        if (encontrado != null) {
+                                            val atualizado = encontrado.copy(
+                                                statusPedido = novaSituacao.statusPedido
+                                            )
+                                            entregadorAtual = atualizado
+                                            dao.atualizar(atualizado)
+                                        }
                                     }
                                 }
                             }
@@ -352,7 +329,7 @@ fun TelaPrincipal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 40.dp))
-                    .background(Color(0xFFD50707))
+                    .background(Color(0xFFC20808))
                     .padding(horizontal = 16.dp, vertical = 40.dp)
             ) {
                 IconButton(
@@ -524,33 +501,18 @@ fun TelaPrincipal(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(BadgeAmarelo)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = situacao.statusPedido.exibicao,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFFFFFFF)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(BadgeAzul)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = situacao.textoDisponibilidade,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(BadgeAmarelo)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = situacao.statusPedido.exibicao,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFFFFFFF)
+                        )
                     }
                 }
             }
