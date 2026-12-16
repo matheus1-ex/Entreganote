@@ -10,7 +10,7 @@ import com.delivery.entreganote.data.EntregadorEntity
 
 @Database(
     entities = [EntregadorEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

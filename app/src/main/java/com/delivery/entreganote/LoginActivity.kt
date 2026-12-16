@@ -142,7 +142,7 @@ fun TelaLoginPrototipo(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Digite SUA SENHA",
+                text = "Digite sua senha",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color(0xFF770505)
