@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.delivery.entreganote.data.EntregadorEntity
 import com.delivery.entreganote.data.local.AppDatabase
-import com.delivery.entreganote.model.StatusPedido
+import com.delivery.entreganote.model.StatusEntrega
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,7 +85,7 @@ class CadastroActivity : ComponentActivity() {
                                 Telefone = "",
                                 Observacao = " ",
                                 Senha = senhaLimpa,
-                                statusPedido = StatusPedido.NENHUMA_ENTREGA,
+                                status = StatusEntrega.PENDENTE,
                                 ultimaSincronizacaoMillis = agora
                             )
                             dao.inserir(entity)

@@ -2,9 +2,7 @@ package com.delivery.entreganote.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.delivery.entreganote.model.Disponivel
-import com.delivery.entreganote.model.StatusPedido
-import com.delivery.entreganote.model.TipoVeiculo
+import com.delivery.entreganote.model.StatusEntrega
 
 @Entity(tableName = "entregadores")
 data class EntregadorEntity(
@@ -14,6 +12,6 @@ data class EntregadorEntity(
     val Telefone: String,
     val Senha: String,
     val Observacao: String,
-    val statusPedido: StatusPedido = StatusPedido.NENHUMA_ENTREGA,
+    val status: StatusEntrega = StatusEntrega.PENDENTE,
     val ultimaSincronizacaoMillis: Long = System.currentTimeMillis()
 )

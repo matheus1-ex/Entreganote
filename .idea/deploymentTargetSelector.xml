@@ -4,10 +4,10 @@
     <selectionStates>
       <SelectionState runConfigName="app">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-12-09T12:49:46.576903600Z">
+        <DropdownSelection timestamp="2026-12-17T14:27:28.699467300Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="PhysicalDevice" identifier="serial=e60cb5b4" />
+              <DeviceId pluginId="LocalEmulator" identifier="path=C:\Users\julio\.android\avd\Xiaomi_Redmi_note_12.avd" />
             </handle>
           </Target>
         </DropdownSelection>

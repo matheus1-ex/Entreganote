@@ -5,523 +5,650 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import com.delivery.entreganote.data.EntregadorEntity
+import com.delivery.entreganote.data.EntregaEntity
 import com.delivery.entreganote.data.local.AppDatabase
-import com.delivery.entreganote.model.Pedido
-import com.delivery.entreganote.model.StatusPedido
-import com.delivery.entreganote.ui.TelaAtualizacao
-import com.delivery.entreganote.ui.TelaNotificacoes
+import com.delivery.entreganote.model.Entrega
+import com.delivery.entreganote.model.StatusEntrega
+import com.delivery.entreganote.model.TipoEncomenda
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
+import java.util.Locale
 
-private val FundoTela = Color(0xFFECECEC)
-private val VermelhoHeader = Color(0xFF880909)
-private val AzulBotaoStatus = Color(0xFF0A5C75)
-private val BadgeAmarelo = Color(0xFFFFB703)
-
-private enum class RotaPrincipal {
-    PRINCIPAL,
-    NOTIFICACOES,
-    ATUALIZACAO
-}
-
-fun saudacaoPorHorario(
-    hora: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-): String = when (hora) {
-    in 5..11 -> "Bom dia"
-    in 12..17 -> "Boa tarde"
-    else -> "Boa noite"
-}
-
-data class SituacaoEntregador(
-    val idPedido: String = "0",
-    val aviso: String = "nulo",
-    val statusPedido: StatusPedido = StatusPedido.NENHUMA_ENTREGA
-)
+private val VermelhoPrototipo = Color(0xFFD10000)
+private val VermelhoTextoEscuro = Color(0xFF7A1C1C)
+private val FundoPrototipo = Color(0xFFEAEAEA)
+private val FundoCardPrototipo = Color(0xFFF3F2F2)
+private val FundoIconePerfil = Color(0xFFFFD6D6)
+private val VerdeEntregue = Color(0xFF68B018)
+private val AmareloPendente = Color(0xFFF5A600)
+private val AzulComida = Color(0xFF0A7AFF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val nomeRecebido = intent.getStringExtra("EXTRA_NOME_ENTREGADOR") ?: "João"
-        val idRecebido = intent.getStringExtra("EXTRA_ID_ENTREGADOR") ?: "109480"
-        val obsRecebida = intent.getStringExtra("EXTRA_OBS_ENTREGADOR").orEmpty()
-        val avisoInicial = obsRecebida.ifBlank { "nulo" }
+        val nomeExtra = intent.getStringExtra("EXTRA_NOME_ENTREGADOR")?.trim()
+        val idExtra = intent.getStringExtra("EXTRA_ID_ENTREGADOR")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: intent.getLongExtra("EXTRA_ID_ENTREGADOR", -1L)
+                .takeIf { it > 0L }
+                ?.toString()
 
         setContent {
             val context = LocalContext.current
-            var rotaAtual by remember { mutableStateOf(RotaPrincipal.PRINCIPAL) }
+            val db = remember { AppDatabase.obterInstancia(context) }
+            val entregaDao = remember(db) { db.entregaDao() }
 
-            var entregadorAtual by remember { mutableStateOf<EntregadorEntity?>(null) }
-            var nomeEntregador by remember { mutableStateOf(nomeRecebido) }
-            var obsEntregador by remember { mutableStateOf(obsRecebida) }
+            var nomeUsuario by remember {
+                mutableStateOf(nomeExtra?.ifEmpty { "Usuário" } ?: "Usuário")
+            }
+            var idUsuario by remember {
+                mutableStateOf(idExtra ?: "Não informado")
+            }
 
-            var situacao by remember {
-                mutableStateOf(
-                    SituacaoEntregador(
-                        idPedido = "0",
-                        aviso = avisoInicial,
-                        statusPedido = StatusPedido.NENHUMA_ENTREGA
-                    )
+            // Tenta buscar nome e ID do entregador no banco caso não tenham vindo pelo Intent
+            LaunchedEffect(Unit) {
+                if (nomeExtra.isNullOrEmpty() || idExtra == null) {
+                    val entregadorInfo = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val lista = db.entregadorDao().javaClass.methods
+                                .firstOrNull { method ->
+                                    method.parameterCount == 0 &&
+                                            (method.name.contains("listar", ignoreCase = true) ||
+                                                    method.name.contains("buscar", ignoreCase = true) ||
+                                                    method.name.contains("obter", ignoreCase = true) ||
+                                                    method.name.contains("todos", ignoreCase = true))
+                                }?.invoke(db.entregadorDao())
+
+                            when (lista) {
+                                is List<*> -> lista.firstOrNull()
+                                else -> lista
+                            }
+                        }.getOrNull()
+                    }
+
+                    if (entregadorInfo != null) {
+                        val classe = entregadorInfo.javaClass
+                        val nomeBanco = runCatching {
+                            classe.getMethod("getNome").invoke(entregadorInfo)?.toString()
+                        }.getOrNull()?.trim()
+
+                        val idBanco = runCatching {
+                            (classe.getMethod("getId").invoke(entregadorInfo))?.toString()
+                        }.getOrNull()?.trim()
+
+                        if (nomeExtra.isNullOrEmpty() && !nomeBanco.isNullOrEmpty()) {
+                            nomeUsuario = nomeBanco
+                        }
+                        if (idExtra == null && !idBanco.isNullOrEmpty()) {
+                            idUsuario = idBanco
+                        }
+                    }
+                }
+            }
+
+            val entregas by remember(entregaDao) {
+                entregaDao.observarEntregas().map { lista -> lista.map { it.toModel() } }
+            }.collectAsState(initial = emptyList())
+
+            val totalDia by remember(entregaDao) {
+                entregaDao.observarTotalDia()
+            }.collectAsState(initial = 0.0)
+
+            var mostrarPerfil by remember { mutableStateOf(false) }
+            var entregaEmEdicao by remember { mutableStateOf<Entrega?>(null) }
+
+            TelaPrincipalEntregas(
+                nomeUsuario = nomeUsuario,
+                entregas = entregas,
+                totalDia = totalDia,
+                onNovaEntrega = {
+                    context.startActivity(Intent(context, NovaEntregaActivity::class.java))
+                },
+                onPerfilClick = {
+                    mostrarPerfil = true
+                },
+                onEditarEntrega = { entrega ->
+                    entregaEmEdicao = entrega
+                }
+            )
+
+            if (mostrarPerfil) {
+                DialogPerfilUsuario(
+                    nomeUsuario = nomeUsuario,
+                    idUsuario = idUsuario,
+                    onDismiss = { mostrarPerfil = false }
                 )
             }
 
-            var pedidosNotificados by remember { mutableStateOf(emptyList<Pedido>()) }
-
-            LaunchedEffect(idRecebido) {
-                val idNumerico = idRecebido.trim().toIntOrNull() ?: return@LaunchedEffect
-                val dao = AppDatabase.obterInstancia(context).entregadorDao()
-
-                val salvoNoBanco = withContext(Dispatchers.IO) {
-                    dao.buscarPorId(idNumerico)
-                }
-
-                if (salvoNoBanco != null) {
-                    entregadorAtual = salvoNoBanco
-                    nomeEntregador = salvoNoBanco.Nome
-                    obsEntregador = salvoNoBanco.Observacao
-
-                    situacao = situacao.copy(
-                        aviso = salvoNoBanco.Observacao.ifBlank { "nulo" },
-                        statusPedido = salvoNoBanco.statusPedido
-                    )
-                }
-            }
-
-            when (rotaAtual) {
-                RotaPrincipal.PRINCIPAL -> {
-                    TelaPrincipal(
-                        nomeEntregador = nomeEntregador,
-                        idEntregador = idRecebido,
-                        situacao = situacao,
-                        pedidosNotificados = pedidosNotificados,
-                        onAbrirAtualizacao = {
-                            rotaAtual = RotaPrincipal.ATUALIZACAO
-                        },
-                        onAbrirNotificacoes = {
-                            rotaAtual = RotaPrincipal.NOTIFICACOES
-                        },
-                        onSair = {
-                            val intentLogin = Intent(context, LoginActivity::class.java).apply {
-                                putExtra("EXTRA_ID_ENTREGADOR", idRecebido)
-                                putExtra("EXTRA_NOME_ENTREGADOR", nomeEntregador)
-                                putExtra("EXTRA_OBS_ENTREGADOR", obsEntregador)
+            if (entregaEmEdicao != null) {
+                DialogEditarEntrega(
+                    entrega = entregaEmEdicao!!,
+                    onDismiss = { entregaEmEdicao = null },
+                    onSalvar = { entregaAtualizada ->
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) {
+                                entregaDao.atualizar(EntregaEntity.fromModel(entregaAtualizada))
                             }
-                            context.startActivity(intentLogin)
-                            finish()
+                            entregaEmEdicao = null
                         }
-                    )
-                }
-
-                RotaPrincipal.NOTIFICACOES -> {
-                    TelaNotificacoes(
-                        pedidos = pedidosNotificados,
-                        onVoltar = {
-                            rotaAtual = RotaPrincipal.PRINCIPAL
-                        }
-                    )
-                }
-
-                RotaPrincipal.ATUALIZACAO -> {
-                    TelaAtualizacao(
-                        situacaoAtual = situacao,
-                        onVoltar = {
-                            rotaAtual = RotaPrincipal.PRINCIPAL
-                        },
-                        onAtualizar = { novaSituacao ->
-                            situacao = novaSituacao
-                            rotaAtual = RotaPrincipal.PRINCIPAL
-
-                            val baseEntregador = entregadorAtual
-                            val idNumerico = idRecebido.trim().toIntOrNull()
-
-                            if (baseEntregador != null) {
-                                val atualizado = baseEntregador.copy(
-                                    statusPedido = novaSituacao.statusPedido
-                                )
-                                entregadorAtual = atualizado
-
-                                lifecycleScope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        val dao = AppDatabase.obterInstancia(context).entregadorDao()
-                                        dao.atualizar(atualizado)
-                                    }
-                                }
-                            } else if (idNumerico != null) {
-                                lifecycleScope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        val dao = AppDatabase.obterInstancia(context).entregadorDao()
-                                        val encontrado = dao.buscarPorId(idNumerico)
-                                        if (encontrado != null) {
-                                            val atualizado = encontrado.copy(
-                                                statusPedido = novaSituacao.statusPedido
-                                            )
-                                            entregadorAtual = atualizado
-                                            dao.atualizar(atualizado)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    )
-                }
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-fun TelaPrincipal(
-    nomeEntregador: String = "João",
-    idEntregador: String = "109480",
-    situacao: SituacaoEntregador = SituacaoEntregador(),
-    pedidosNotificados: List<Pedido> = emptyList(),
-    onAbrirAtualizacao: () -> Unit = {},
-    onAbrirNotificacoes: () -> Unit = {},
-    onSair: () -> Unit = {}
+fun TelaPrincipalEntregas(
+    nomeUsuario: String,
+    entregas: List<Entrega>,
+    totalDia: Double,
+    onNovaEntrega: () -> Unit,
+    onPerfilClick: () -> Unit = {},
+    onEditarEntrega: (Entrega) -> Unit = {}
 ) {
-    var bannerVisivel by remember { mutableStateOf(false) }
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
+    val totalFormatado = String.format(Locale("pt", "BR"), "R$ %.2f", totalDia)
 
-    LaunchedEffect(pedidosNotificados.size) {
-        if (pedidosNotificados.isNotEmpty()) {
-            bannerVisivel = true
-            delay(4500L)
-            bannerVisivel = false
-        } else {
-            bannerVisivel = false
-        }
-    }
-
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet(
-                modifier = Modifier
-                    .width(220.dp)
-                    .fillMaxHeight(),
-                drawerContainerColor = Color(0xFFF5F5F5)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(VermelhoHeader),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = "Perfil do entregador",
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-
-                    Text(
-                        text = nomeEntregador,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF222222),
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-
-                    Text(
-                        text = "id: $idEntregador",
-                        fontSize = 12.sp,
-                        color = Color.Gray
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-                    HorizontalDivider()
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                scope.launch { drawerState.close() }
-                                onSair()
-                            }
-                            .padding(vertical = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Sair",
-                            tint = VermelhoHeader,
-                            modifier = Modifier.align(Alignment.CenterStart)
-                        )
-                    }
-                }
-            }
-        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(FundoPrototipo)
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(FundoTela)
+                .fillMaxWidth()
+                .background(
+                    color = VermelhoPrototipo,
+                    shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+                )
+                .statusBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 33.dp)
         ) {
-            Box(
+            IconButton(
+                onClick = onPerfilClick,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 40.dp))
-                    .background(Color(0xFFC20808))
-                    .padding(horizontal = 16.dp, vertical = 40.dp)
+                    .size(44.dp)
+                    .background(FundoIconePerfil, CircleShape)
             ) {
-                IconButton(
-                    onClick = { scope.launch { drawerState.open() } },
-                    modifier = Modifier.align(Alignment.TopStart)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = "Abrir menu",
-                        tint = Color(0xFFFFFFFF),
-                        modifier = Modifier.size(24.dp)
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = "Perfil",
+                    tint = VermelhoPrototipo,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "Olá,\n$nomeUsuario! 👋",
+                color = Color.White,
+                fontSize = 30.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Button(
+            onClick = onNovaEntrega,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 18.dp)
+                .height(48.dp),
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = VermelhoPrototipo)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "Registre nova entrega",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (entregas.isEmpty()) {
+                item {
+                    Text(
+                        text = "Nenhuma entrega registrada ainda.",
+                        color = Color.Gray,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
-
-                IconButton(
-                    onClick = onAbrirNotificacoes,
-                    modifier = Modifier.align(Alignment.TopEnd)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF830606)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.sino),
-                            contentDescription = "Notificações",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 8.dp, top = 63.dp, bottom = 2.dp)
-                ) {
-                    Text(
-                        text = "${saudacaoPorHorario()},",
-                        color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Black,
-                        lineHeight = 34.sp
-                    )
-                    Text(
-                        text = "$nomeEntregador! 👋",
-                        color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 34.sp
+            } else {
+                items(entregas, key = { it.id }) { entrega ->
+                    CardEntregaModelo(
+                        entrega = entrega,
+                        onClick = { onEditarEntrega(entrega) }
                     )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-            Box(
-                modifier = Modifier
-                    .padding(start = 24.dp)
-                    .size(width = 100.dp, height = 88.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AzulBotaoStatus)
-                    .clickable(onClick = onAbrirAtualizacao)
-                    .padding(8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_atualizar),
-                        contentDescription = "Atualizar status",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "atualizar\nstatus",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp),
+            shape = RoundedCornerShape(10.dp),
+            color = VermelhoPrototipo,
+            shadowElevation = 3.dp
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.End
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                AnimatedVisibility(
-                    visible = bannerVisivel,
-                    enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
-                    exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(180.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(VermelhoHeader)
-                            .clickable {
-                                bannerVisivel = false
-                                onAbrirNotificacoes()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = "um cliente usou o\nseu id para entregar",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
+                Text(
+                    text = "Total do dia",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = totalFormatado,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.weight(1f))
+@Composable
+private fun CardEntregaModelo(
+    entrega: Entrega,
+    onClick: () -> Unit
+) {
+    val textoStatus = when (entrega.status) {
+        StatusEntrega.PENDENTE -> "Pendente"
+        StatusEntrega.CONCLUIDA -> "Entregue"
+    }
+    val corStatus = when (entrega.status) {
+        StatusEntrega.PENDENTE -> AmareloPendente
+        StatusEntrega.CONCLUIDA -> VerdeEntregue
+    }
+    val corTipo = when (entrega.tipoEncomenda) {
+        TipoEncomenda.ENCOMENDA -> AmareloPendente
+        TipoEncomenda.COMIDA -> AzulComida
+    }
 
-            Card(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = corStatus,
+            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+        ) {
+            Text(
+                text = textoStatus,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp)
+            )
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+            shape = RoundedCornerShape(
+                topStart = 0.dp,
+                topEnd = 14.dp,
+                bottomStart = 14.dp,
+                bottomEnd = 14.dp
+            ),
+            colors = CardDefaults.cardColors(containerColor = FundoCardPrototipo),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 250.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Text(
+                    text = entrega.titulo,
+                    color = VermelhoTextoEscuro,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = entrega.descricao.ifBlank { "Descrição" },
+                    color = VermelhoTextoEscuro.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = corTipo,
+                    shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = "Seu status:",
-                        fontSize = 14.sp,
+                        text = entrega.tipoEncomenda.rotulo,
+                        color = Color.White,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF222222)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
                     )
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = VermelhoHeader)) {
-                                append("IdPedido: ")
-                            }
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32))) {
-                                append(situacao.idPedido)
-                            }
-                        },
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = VermelhoHeader)) {
-                                append("aviso: ")
-                            }
-                            withStyle(SpanStyle(color = Color.Gray)) {
-                                append(situacao.aviso)
-                            }
-                        },
-                        fontSize = 13.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(BadgeAmarelo)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = situacao.statusPedido.exibicao,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFFFFFFF)
-                        )
-                    }
                 }
             }
         }
     }
 }
 
-@Preview(showBackground = true)
 @Composable
-fun TelaPrincipalPreview() {
-    TelaPrincipal()
+private fun DialogPerfilUsuario(
+    nomeUsuario: String,
+    idUsuario: String,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Perfil do entregador",
+                fontWeight = FontWeight.Bold,
+                color = VermelhoTextoEscuro
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Nome: $nomeUsuario",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF222222)
+                )
+                Text(
+                    text = "ID: $idUsuario",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = VermelhoPrototipo
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Fechar", color = VermelhoPrototipo, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun DialogEditarEntrega(
+    entrega: Entrega,
+    onDismiss: () -> Unit,
+    onSalvar: (Entrega) -> Unit
+) {
+    var titulo by remember(entrega.id) { mutableStateOf(entrega.titulo) }
+    var descricao by remember(entrega.id) { mutableStateOf(entrega.descricao) }
+    var tipo by remember(entrega.id) { mutableStateOf(entrega.tipoEncomenda) }
+    var status by remember(entrega.id) { mutableStateOf(entrega.status) }
+    var valorTexto by remember(entrega.id) {
+        mutableStateOf(
+            String.format(Locale("pt", "BR"), "%.2f", entrega.valor)
+        )
+    }
+    var menuTipoAberto by remember { mutableStateOf(false) }
+    var erro by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Editar entrega",
+                fontWeight = FontWeight.Bold,
+                color = VermelhoTextoEscuro
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = titulo,
+                    onValueChange = {
+                        titulo = it
+                        erro = null
+                    },
+                    label = { Text("Título") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = descricao,
+                    onValueChange = { descricao = it },
+                    label = { Text("Descrição") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Status",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = VermelhoTextoEscuro
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = status == StatusEntrega.PENDENTE,
+                        onClick = { status = StatusEntrega.PENDENTE },
+                        label = { Text("Pendente") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = AmareloPendente,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                    FilterChip(
+                        selected = status == StatusEntrega.CONCLUIDA,
+                        onClick = { status = StatusEntrega.CONCLUIDA },
+                        label = { Text("Entregue") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = VerdeEntregue,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+
+                Text(
+                    text = "Tipo",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = VermelhoTextoEscuro
+                )
+
+                Column {
+                    OutlinedTextField(
+                        value = tipo.rotulo,
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { menuTipoAberto = true },
+                        trailingIcon = {
+                            Text(
+                                text = "▼",
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .padding(end = 10.dp)
+                                    .clickable { menuTipoAberto = true }
+                            )
+                        }
+                    )
+                    DropdownMenu(
+                        expanded = menuTipoAberto,
+                        onDismissRequest = { menuTipoAberto = false }
+                    ) {
+                        TipoEncomenda.entries.forEach { opcao ->
+                            DropdownMenuItem(
+                                text = { Text(opcao.rotulo) },
+                                onClick = {
+                                    tipo = opcao
+                                    menuTipoAberto = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = valorTexto,
+                    onValueChange = { digitado ->
+                        valorTexto = digitado.filter { it.isDigit() || it == ',' || it == '.' }
+                        erro = null
+                    },
+                    label = { Text("Valor (R$)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (erro != null) {
+                    Text(
+                        text = erro!!,
+                        color = VermelhoPrototipo,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val valorConvertido = valorTexto.trim().replace(",", ".").toDoubleOrNull()
+                    when {
+                        titulo.isBlank() -> erro = "Informe o título da entrega."
+                        valorConvertido == null || valorConvertido < 0.0 -> erro = "Informe um valor válido."
+                        else -> {
+                            onSalvar(
+                                entrega.copy(
+                                    titulo = titulo.trim(),
+                                    descricao = descricao.trim(),
+                                    tipoEncomenda = tipo,
+                                    status = status,
+                                    valor = valorConvertido
+                                )
+                            )
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = VermelhoPrototipo)
+            ) {
+                Text("Salvar", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = Color.Gray)
+            }
+        }
+    )
+}
+
+@Preview(showBackground = true, showSystemUi = true, name = "Tela Principal")
+@Composable
+fun TelaPrincipalEntregasPreview() {
+    val entregasExemplo = listOf(
+        Entrega(
+            id = 1L,
+            titulo = "Título da entrega",
+            descricao = "Descrição",
+            tipoEncomenda = TipoEncomenda.ENCOMENDA,
+            status = StatusEntrega.CONCLUIDA,
+            valor = 15.0
+        ),
+        Entrega(
+            id = 2L,
+            titulo = "Título da entrega",
+            descricao = "Descrição",
+            tipoEncomenda = TipoEncomenda.COMIDA,
+            status = StatusEntrega.PENDENTE,
+            valor = 12.5
+        )
+    )
+
+    TelaPrincipalEntregas(
+        nomeUsuario = "Usuário",
+        entregas = entregasExemplo,
+        totalDia = 27.5,
+        onNovaEntrega = {},
+        onPerfilClick = {},
+        onEditarEntrega = {}
+    )
 }

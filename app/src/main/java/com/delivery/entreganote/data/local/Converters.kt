@@ -1,30 +1,22 @@
 package com.delivery.entreganote.data.local
 
 import androidx.room.TypeConverter
-import com.delivery.entreganote.model.Disponivel
-import com.delivery.entreganote.model.StatusPedido
-import com.delivery.entreganote.model.TipoVeiculo
+import com.delivery.entreganote.model.StatusEntrega
+import com.delivery.entreganote.model.TipoEncomenda
 
 class Converters {
 
     @TypeConverter
-    fun deDisponivel(valor: Disponivel): String = valor.name
+    fun deStatusEntrega(valor: StatusEntrega): String = valor.name
 
     @TypeConverter
-    fun paraDisponivel(nome: String): Disponivel =
-        runCatching { Disponivel.valueOf(nome) }.getOrDefault(Disponivel.DISPONIVEL)
+    fun paraStatusEntrega(nome: String): StatusEntrega =
+        runCatching { StatusEntrega.valueOf(nome) }.getOrDefault(StatusEntrega.PENDENTE)
 
     @TypeConverter
-    fun deTipoVeiculo(valor: TipoVeiculo): String = valor.name
+    fun deTipoEncomenda(valor: TipoEncomenda): String = valor.name
 
     @TypeConverter
-    fun paraTipoVeiculo(nome: String): TipoVeiculo =
-        runCatching { TipoVeiculo.valueOf(nome) }.getOrDefault(TipoVeiculo.MOTO)
-
-    @TypeConverter
-    fun deStatusPedido(valor: StatusPedido): String = valor.name
-
-    @TypeConverter
-    fun paraStatusPedido(nome: String): StatusPedido =
-        runCatching { StatusPedido.valueOf(nome) }.getOrDefault(StatusPedido.NENHUMA_ENTREGA)
+    fun paraTipoEncomenda(nome: String): TipoEncomenda =
+        runCatching { TipoEncomenda.valueOf(nome) }.getOrDefault(TipoEncomenda.ENCOMENDA)
 }
