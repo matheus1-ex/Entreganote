@@ -45,7 +45,7 @@ O **Entreganote** foi desenvolvido para simplificar a rotina diária de quem tra
 
 Para testar o aplicativo diretamente em um dispositivo Android sem precisar compilar o código:
 
-1. **Baixe o arquivo `.apk`:** faça o download do arquivo de instalação disponibilizado pelo link do projeto: https://www.mediafire.com/file/bsoznrmo60vvsj0/app-debug.apk/file 
+1. **Baixe o arquivo `.apk`:** faça o download do arquivo de instalação disponibilizado nas realeses
 2. **Localize o arquivo:** abra o aplicativo **Meus Arquivos** (ou **Downloads**) no seu celular Android e toque no arquivo `.apk` baixado.
 3. **Conclua a instalação:** toque em **Instalar** e aguarde a finalização.
 4. **Abra o aplicativo:** toque em **Abrir** (ou localize o ícone **Entreganote** na tela inicial), crie um cadastro para gerar seu código de 6 dígitos e acesse o painel.
