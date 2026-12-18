@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,6 +39,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +84,8 @@ private val VerdeEntregue = Color(0xFF68B018)
 private val AmareloPendente = Color(0xFFF5A600)
 private val AzulComida = Color(0xFF0A7AFF)
 
+private val LocalePtBr: Locale = Locale.forLanguageTag("pt-BR")
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,7 +111,6 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(idExtra ?: "Não informado")
             }
 
-            // Tenta buscar nome e ID do entregador no banco caso não tenham vindo pelo Intent
             LaunchedEffect(Unit) {
                 if (nomeExtra.isNullOrEmpty() || idExtra == null) {
                     val entregadorInfo = withContext(Dispatchers.IO) {
@@ -132,7 +138,7 @@ class MainActivity : ComponentActivity() {
                         }.getOrNull()?.trim()
 
                         val idBanco = runCatching {
-                            (classe.getMethod("getId").invoke(entregadorInfo))?.toString()
+                            classe.getMethod("getId").invoke(entregadorInfo)?.toString()
                         }.getOrNull()?.trim()
 
                         if (nomeExtra.isNullOrEmpty() && !nomeBanco.isNullOrEmpty()) {
@@ -155,6 +161,7 @@ class MainActivity : ComponentActivity() {
 
             var mostrarPerfil by remember { mutableStateOf(false) }
             var entregaEmEdicao by remember { mutableStateOf<Entrega?>(null) }
+            var entregaParaExcluir by remember { mutableStateOf<Entrega?>(null) }
 
             TelaPrincipalEntregas(
                 nomeUsuario = nomeUsuario,
@@ -168,6 +175,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onEditarEntrega = { entrega ->
                     entregaEmEdicao = entrega
+                },
+                onExcluirEntrega = { entrega ->
+                    entregaParaExcluir = entrega
                 }
             )
 
@@ -179,9 +189,9 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            if (entregaEmEdicao != null) {
+            entregaEmEdicao?.let { atual ->
                 DialogEditarEntrega(
-                    entrega = entregaEmEdicao!!,
+                    entrega = atual,
                     onDismiss = { entregaEmEdicao = null },
                     onSalvar = { entregaAtualizada ->
                         lifecycleScope.launch {
@@ -189,6 +199,21 @@ class MainActivity : ComponentActivity() {
                                 entregaDao.atualizar(EntregaEntity.fromModel(entregaAtualizada))
                             }
                             entregaEmEdicao = null
+                        }
+                    }
+                )
+            }
+
+            entregaParaExcluir?.let { alvo ->
+                DialogExcluirEntrega(
+                    entrega = alvo,
+                    onDismiss = { entregaParaExcluir = null },
+                    onConfirmar = {
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) {
+                                entregaDao.deletar(EntregaEntity.fromModel(alvo))
+                            }
+                            entregaParaExcluir = null
                         }
                     }
                 )
@@ -204,9 +229,10 @@ fun TelaPrincipalEntregas(
     totalDia: Double,
     onNovaEntrega: () -> Unit,
     onPerfilClick: () -> Unit = {},
-    onEditarEntrega: (Entrega) -> Unit = {}
+    onEditarEntrega: (Entrega) -> Unit = {},
+    onExcluirEntrega: (Entrega) -> Unit = {}
 ) {
-    val totalFormatado = String.format(Locale("pt", "BR"), "R$ %.2f", totalDia)
+    val totalFormatado = String.format(LocalePtBr, "R$ %.2f", totalDia)
 
     Column(
         modifier = Modifier
@@ -221,7 +247,7 @@ fun TelaPrincipalEntregas(
                     shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
                 )
                 .statusBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 33.dp)
+                .padding(horizontal = 24.dp, vertical = 30.dp)
         ) {
             IconButton(
                 onClick = onPerfilClick,
@@ -253,32 +279,35 @@ fun TelaPrincipalEntregas(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 18.dp)
-                .height(48.dp),
-            shape = RoundedCornerShape(10.dp),
+                .height(43.dp),
+            shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = VermelhoPrototipo)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Add,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Text(
                 text = "Registre nova entrega",
                 color = Color.White,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clipToBounds(),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (entregas.isEmpty()) {
-                item {
+                item(key = "empty_state") {
                     Text(
                         text = "Nenhuma entrega registrada ainda.",
                         color = Color.Gray,
@@ -287,44 +316,60 @@ fun TelaPrincipalEntregas(
                     )
                 }
             } else {
-                items(entregas, key = { it.id }) { entrega ->
+                items(
+                    items = entregas,
+                    key = { entrega ->
+                        if (entrega.id != 0L) entrega.id else entrega.hashCode().toLong()
+                    }
+                ) { entrega ->
                     CardEntregaModelo(
                         entrega = entrega,
-                        onClick = { onEditarEntrega(entrega) }
+                        onClick = { onEditarEntrega(entrega) },
+                        onDeleteClick = { onExcluirEntrega(entrega) }
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = Color(0xFFD5D5D5)
+        )
 
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp),
-            shape = RoundedCornerShape(10.dp),
-            color = VermelhoPrototipo,
-            shadowElevation = 3.dp
+                .background(FundoPrototipo)
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 65.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = VermelhoPrototipo,
+                shadowElevation = 3.dp
             ) {
-                Text(
-                    text = "Total do dia",
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = totalFormatado,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Total do dia",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = totalFormatado,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }
@@ -333,7 +378,8 @@ fun TelaPrincipalEntregas(
 @Composable
 private fun CardEntregaModelo(
     entrega: Entrega,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
     val textoStatus = when (entrega.status) {
         StatusEntrega.PENDENTE -> "Pendente"
@@ -375,40 +421,95 @@ private fun CardEntregaModelo(
             colors = CardDefaults.cardColors(containerColor = FundoCardPrototipo),
             elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = entrega.titulo,
-                    color = VermelhoTextoEscuro,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = entrega.descricao.ifBlank { "Descrição" },
-                    color = VermelhoTextoEscuro.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    color = corTipo,
-                    shape = RoundedCornerShape(6.dp)
+                Column(
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = entrega.tipoEncomenda.rotulo,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
+                        text = entrega.titulo,
+                        color = VermelhoTextoEscuro,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = entrega.descricao.ifBlank { "Descrição" },
+                        color = VermelhoTextoEscuro.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = corTipo,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = entrega.tipoEncomenda.rotulo,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onDeleteClick,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = "Excluir entrega",
+                        tint = VermelhoPrototipo,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DialogExcluirEntrega(
+    entrega: Entrega,
+    onDismiss: () -> Unit,
+    onConfirmar: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Excluir entrega",
+                fontWeight = FontWeight.Bold,
+                color = VermelhoTextoEscuro
+            )
+        },
+        text = {
+            Text(
+                text = "Deseja remover \"${entrega.titulo}\" do banco local?",
+                fontSize = 14.sp,
+                color = Color(0xFF222222)
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmar,
+                colors = ButtonDefaults.buttonColors(containerColor = VermelhoPrototipo)
+            ) {
+                Text("Excluir", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = Color.Gray)
+            }
+        }
+    )
 }
 
 @Composable
@@ -461,9 +562,7 @@ private fun DialogEditarEntrega(
     var tipo by remember(entrega.id) { mutableStateOf(entrega.tipoEncomenda) }
     var status by remember(entrega.id) { mutableStateOf(entrega.status) }
     var valorTexto by remember(entrega.id) {
-        mutableStateOf(
-            String.format(Locale("pt", "BR"), "%.2f", entrega.valor)
-        )
+        mutableStateOf(String.format(LocalePtBr, "%.2f", entrega.valor))
     }
     var menuTipoAberto by remember { mutableStateOf(false) }
     var erro by remember { mutableStateOf<String?>(null) }
@@ -532,7 +631,7 @@ private fun DialogEditarEntrega(
                     color = VermelhoTextoEscuro
                 )
 
-                Column {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = tipo.rotulo,
                         onValueChange = {},
@@ -649,6 +748,7 @@ fun TelaPrincipalEntregasPreview() {
         totalDia = 27.5,
         onNovaEntrega = {},
         onPerfilClick = {},
-        onEditarEntrega = {}
+        onEditarEntrega = {},
+        onExcluirEntrega = {}
     )
 }
