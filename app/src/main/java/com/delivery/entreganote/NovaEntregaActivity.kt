@@ -1,5 +1,6 @@
 package com.delivery.entreganote
 
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,17 +12,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -36,7 +42,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +106,9 @@ fun TelaNovaEntrega(
     onVoltar: () -> Unit,
     onFinalizar: (String, String, TipoEncomenda, StatusEntrega, Double) -> Unit
 ) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     var titulo by remember { mutableStateOf("") }
     var descricao by remember { mutableStateOf("") }
     var tipoSelecionado by remember { mutableStateOf(TipoEncomenda.ENCOMENDA) }
@@ -106,46 +117,218 @@ fun TelaNovaEntrega(
     var menuTipoAberto by remember { mutableStateOf(false) }
     var menuStatusAberto by remember { mutableStateOf(false) }
     var erro by remember { mutableStateOf<String?>(null) }
+    var salvando by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FundoNovaEntrega)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            IconButton(
-                onClick = onVoltar,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_setanotify),
-                    contentDescription = "Voltar",
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(20.dp)
+    val acaoFinalizar: () -> Unit = {
+        val valorConvertido = valorTexto
+            .trim()
+            .replace(",", ".")
+            .toDoubleOrNull()
+
+        when {
+            titulo.isBlank() -> {
+                erro = "Preencha o título da entrega."
+            }
+            valorTexto.isNotBlank() && (valorConvertido == null || valorConvertido < 0.0) -> {
+                erro = "Digite um valor válido."
+            }
+            !salvando -> {
+                salvando = true
+                erro = null
+                onFinalizar(
+                    titulo,
+                    descricao,
+                    tipoSelecionado,
+                    statusSelecionado,
+                    valorConvertido ?: 0.0
                 )
             }
-            Text(
-                text = "Registre a sua nova entrega",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = VermelhoFinalizar
+        }
+    }
+
+    if (isLandscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(FundoNovaEntrega)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(0.34f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
+                    .background(VermelhoFinalizar)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(
+                    onClick = onVoltar,
+                    enabled = !salvando,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_setanotify),
+                        contentDescription = "Voltar",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Nova entrega",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Registre os dados para salvar no banco local.",
+                        fontSize = 13.sp,
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
+            }
+
+            FormularioNovaEntrega(
+                titulo = titulo,
+                onTituloChange = {
+                    titulo = it
+                    erro = null
+                },
+                descricao = descricao,
+                onDescricaoChange = {
+                    descricao = it
+                    erro = null
+                },
+                tipoSelecionado = tipoSelecionado,
+                onTipoSelecionado = { tipoSelecionado = it },
+                menuTipoAberto = menuTipoAberto,
+                onMenuTipoChange = { menuTipoAberto = it },
+                statusSelecionado = statusSelecionado,
+                onStatusSelecionado = { statusSelecionado = it },
+                menuStatusAberto = menuStatusAberto,
+                onMenuStatusChange = { menuStatusAberto = it },
+                valorTexto = valorTexto,
+                onValorChange = { digitado ->
+                    valorTexto = digitado.filter { it.isDigit() || it == ',' || it == '.' }
+                    erro = null
+                },
+                erro = erro,
+                salvando = salvando,
+                mostrarCabecalhoTopo = false,
+                onVoltar = onVoltar,
+                onFinalizarClick = acaoFinalizar,
+                modifier = Modifier
+                    .weight(0.66f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
             )
+        }
+    } else {
+        FormularioNovaEntrega(
+            titulo = titulo,
+            onTituloChange = {
+                titulo = it
+                erro = null
+            },
+            descricao = descricao,
+            onDescricaoChange = {
+                descricao = it
+                erro = null
+            },
+            tipoSelecionado = tipoSelecionado,
+            onTipoSelecionado = { tipoSelecionado = it },
+            menuTipoAberto = menuTipoAberto,
+            onMenuTipoChange = { menuTipoAberto = it },
+            statusSelecionado = statusSelecionado,
+            onStatusSelecionado = { statusSelecionado = it },
+            menuStatusAberto = menuStatusAberto,
+            onMenuStatusChange = { menuStatusAberto = it },
+            valorTexto = valorTexto,
+            onValorChange = { digitado ->
+                valorTexto = digitado.filter { it.isDigit() || it == ',' || it == '.' }
+                erro = null
+            },
+            erro = erro,
+            salvando = salvando,
+            mostrarCabecalhoTopo = true,
+            onVoltar = onVoltar,
+            onFinalizarClick = acaoFinalizar,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(FundoNovaEntrega)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 36.dp)
+        )
+    }
+}
+
+@Composable
+private fun FormularioNovaEntrega(
+    titulo: String,
+    onTituloChange: (String) -> Unit,
+    descricao: String,
+    onDescricaoChange: (String) -> Unit,
+    tipoSelecionado: TipoEncomenda,
+    onTipoSelecionado: (TipoEncomenda) -> Unit,
+    menuTipoAberto: Boolean,
+    onMenuTipoChange: (Boolean) -> Unit,
+    statusSelecionado: StatusEntrega,
+    onStatusSelecionado: (StatusEntrega) -> Unit,
+    menuStatusAberto: Boolean,
+    onMenuStatusChange: (Boolean) -> Unit,
+    valorTexto: String,
+    onValorChange: (String) -> Unit,
+    erro: String?,
+    salvando: Boolean,
+    mostrarCabecalhoTopo: Boolean,
+    onVoltar: () -> Unit,
+    onFinalizarClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (mostrarCabecalhoTopo) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                IconButton(
+                    onClick = onVoltar,
+                    enabled = !salvando,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_setanotify),
+                        contentDescription = "Voltar",
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = "Registre a sua nova entrega",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = VermelhoFinalizar
+                )
+            }
         }
 
         LabelCampo("Título")
         OutlinedTextField(
             value = titulo,
-            onValueChange = {
-                titulo = it
-                erro = null
-            },
+            onValueChange = onTituloChange,
             modifier = Modifier.fillMaxWidth(),
+            enabled = !salvando,
             singleLine = true,
             shape = RoundedCornerShape(30.dp),
             placeholder = { Text("Ex.: Placa de localização", color = Color.Gray) },
@@ -160,11 +343,9 @@ fun TelaNovaEntrega(
         LabelCampo("Descrição")
         OutlinedTextField(
             value = descricao,
-            onValueChange = {
-                descricao = it
-                erro = null
-            },
+            onValueChange = onDescricaoChange,
             modifier = Modifier.fillMaxWidth(),
+            enabled = !salvando,
             shape = RoundedCornerShape(20.dp),
             placeholder = { Text("Detalhes ou ponto de referência", color = Color.Gray) },
             colors = OutlinedTextFieldDefaults.colors(
@@ -181,9 +362,10 @@ fun TelaNovaEntrega(
                 value = tipoSelecionado.rotulo,
                 onValueChange = {},
                 readOnly = true,
+                enabled = !salvando,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { menuTipoAberto = true },
+                    .clickable(enabled = !salvando) { onMenuTipoChange(true) },
                 shape = RoundedCornerShape(30.dp),
                 trailingIcon = {
                     Text(
@@ -192,7 +374,7 @@ fun TelaNovaEntrega(
                         color = Color(0xFF670606),
                         modifier = Modifier
                             .padding(end = 2.dp)
-                            .clickable { menuTipoAberto = true }
+                            .clickable(enabled = !salvando) { onMenuTipoChange(true) }
                     )
                 },
                 colors = OutlinedTextFieldDefaults.colors(
@@ -204,14 +386,14 @@ fun TelaNovaEntrega(
             )
             DropdownMenu(
                 expanded = menuTipoAberto,
-                onDismissRequest = { menuTipoAberto = false }
+                onDismissRequest = { onMenuTipoChange(false) }
             ) {
                 TipoEncomenda.entries.forEach { tipo ->
                     DropdownMenuItem(
                         text = { Text(tipo.rotulo) },
                         onClick = {
-                            tipoSelecionado = tipo
-                            menuTipoAberto = false
+                            onTipoSelecionado(tipo)
+                            onMenuTipoChange(false)
                         }
                     )
                 }
@@ -224,9 +406,10 @@ fun TelaNovaEntrega(
                 value = statusSelecionado.rotulo,
                 onValueChange = {},
                 readOnly = true,
+                enabled = !salvando,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { menuStatusAberto = true },
+                    .clickable(enabled = !salvando) { onMenuStatusChange(true) },
                 shape = RoundedCornerShape(30.dp),
                 trailingIcon = {
                     Text(
@@ -235,7 +418,7 @@ fun TelaNovaEntrega(
                         color = Color(0xFF670606),
                         modifier = Modifier
                             .padding(end = 2.dp)
-                            .clickable { menuStatusAberto = true }
+                            .clickable(enabled = !salvando) { onMenuStatusChange(true) }
                     )
                 },
                 colors = OutlinedTextFieldDefaults.colors(
@@ -247,14 +430,14 @@ fun TelaNovaEntrega(
             )
             DropdownMenu(
                 expanded = menuStatusAberto,
-                onDismissRequest = { menuStatusAberto = false }
+                onDismissRequest = { onMenuStatusChange(false) }
             ) {
                 StatusEntrega.entries.forEach { status ->
                     DropdownMenuItem(
                         text = { Text(status.rotulo) },
                         onClick = {
-                            statusSelecionado = status
-                            menuStatusAberto = false
+                            onStatusSelecionado(status)
+                            onMenuStatusChange(false)
                         }
                     )
                 }
@@ -264,11 +447,9 @@ fun TelaNovaEntrega(
         LabelCampo("Valor")
         OutlinedTextField(
             value = valorTexto,
-            onValueChange = { digitado ->
-                valorTexto = digitado.filter { it.isDigit() || it == ',' || it == '.' }
-                erro = null
-            },
+            onValueChange = onValorChange,
             modifier = Modifier.fillMaxWidth(),
+            enabled = !salvando,
             singleLine = true,
             shape = RoundedCornerShape(30.dp),
             placeholder = { Text("R$ 00,00", color = Color.Gray) },
@@ -283,7 +464,7 @@ fun TelaNovaEntrega(
 
         if (erro != null) {
             Text(
-                text = erro!!,
+                text = erro,
                 color = VermelhoFinalizar,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -293,42 +474,28 @@ fun TelaNovaEntrega(
         Spacer(modifier = Modifier.height(6.dp))
 
         Button(
-            onClick = {
-                val valorConvertido = valorTexto
-                    .trim()
-                    .replace(",", ".")
-                    .toDoubleOrNull()
-
-                when {
-                    titulo.isBlank() -> {
-                        erro = "Preencha o título da entrega."
-                    }
-                    valorTexto.isNotBlank() && (valorConvertido == null || valorConvertido < 0.0) -> {
-                        erro = "Digite um valor válido."
-                    }
-                    else -> {
-                        onFinalizar(
-                            titulo,
-                            descricao,
-                            tipoSelecionado,
-                            statusSelecionado,
-                            valorConvertido ?: 0.0
-                        )
-                    }
-                }
-            },
+            onClick = onFinalizarClick,
+            enabled = !salvando,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp),
+                .height(44.dp),
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(containerColor = VermelhoFinalizar)
         ) {
-            Text(
-                text = "Finalizar",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
+            if (salvando) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(20.dp)
+                )
+            } else {
+                Text(
+                    text = "Finalizar",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

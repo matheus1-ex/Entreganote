@@ -1,6 +1,7 @@
 package com.delivery.entreganote
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -57,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -232,143 +234,276 @@ fun TelaPrincipalEntregas(
     onEditarEntrega: (Entrega) -> Unit = {},
     onExcluirEntrega: (Entrega) -> Unit = {}
 ) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val totalFormatado = String.format(LocalePtBr, "R$ %.2f", totalDia)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FundoPrototipo)
-    ) {
+    if (isLandscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(FundoPrototipo)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(0.42f)
+                    .fillMaxSize()
+                    .background(
+                        color = VermelhoPrototipo,
+                        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
+                    )
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    IconButton(
+                        onClick = onPerfilClick,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(FundoIconePerfil, CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = "Perfil",
+                            tint = VermelhoPrototipo,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Olá, $nomeUsuario! 👋",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onNovaEntrega,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = VermelhoPrototipo
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Registre nova entrega",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = FundoCardPrototipo
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Total do dia",
+                                color = VermelhoTextoEscuro,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = totalFormatado,
+                                color = VermelhoTextoEscuro,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.58f)
+                    .fillMaxSize()
+                    .clipToBounds(),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (entregas.isEmpty()) {
+                    item(key = "empty_state") {
+                        Text(
+                            text = "Nenhuma entrega registrada ainda.",
+                            color = Color.Gray,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                } else {
+                    items(
+                        items = entregas,
+                        key = { entrega ->
+                            if (entrega.id != 0L) entrega.id else entrega.hashCode().toLong()
+                        }
+                    ) { entrega ->
+                        CardEntregaModelo(
+                            entrega = entrega,
+                            onClick = { onEditarEntrega(entrega) },
+                            onDeleteClick = { onExcluirEntrega(entrega) }
+                        )
+                    }
+                }
+            }
+        }
+    } else {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    color = VermelhoPrototipo,
-                    shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
-                )
-                .statusBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 30.dp)
+                .fillMaxSize()
+                .background(FundoPrototipo)
         ) {
-            IconButton(
-                onClick = onPerfilClick,
+            Column(
                 modifier = Modifier
-                    .size(44.dp)
-                    .background(FundoIconePerfil, CircleShape)
+                    .fillMaxWidth()
+                    .background(
+                        color = VermelhoPrototipo,
+                        shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 30.dp)
+            ) {
+                IconButton(
+                    onClick = onPerfilClick,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(FundoIconePerfil, CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = "Perfil",
+                        tint = VermelhoPrototipo,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = "Olá,\n$nomeUsuario! 👋",
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Button(
+                onClick = onNovaEntrega,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 18.dp)
+                    .height(43.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = VermelhoPrototipo)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Person,
-                    contentDescription = "Perfil",
-                    tint = VermelhoPrototipo,
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = Color.White,
                     modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = "Registre nova entrega",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = "Olá,\n$nomeUsuario! 👋",
-                color = Color.White,
-                fontSize = 30.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Button(
-            onClick = onNovaEntrega,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp)
-                .height(43.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = VermelhoPrototipo)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = "Registre nova entrega",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clipToBounds(),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            if (entregas.isEmpty()) {
-                item(key = "empty_state") {
-                    Text(
-                        text = "Nenhuma entrega registrada ainda.",
-                        color = Color.Gray,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-            } else {
-                items(
-                    items = entregas,
-                    key = { entrega ->
-                        if (entrega.id != 0L) entrega.id else entrega.hashCode().toLong()
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clipToBounds(),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                if (entregas.isEmpty()) {
+                    item(key = "empty_state") {
+                        Text(
+                            text = "Nenhuma entrega registrada ainda.",
+                            color = Color.Gray,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
-                ) { entrega ->
-                    CardEntregaModelo(
-                        entrega = entrega,
-                        onClick = { onEditarEntrega(entrega) },
-                        onDeleteClick = { onExcluirEntrega(entrega) }
-                    )
+                } else {
+                    items(
+                        items = entregas,
+                        key = { entrega ->
+                            if (entrega.id != 0L) entrega.id else entrega.hashCode().toLong()
+                        }
+                    ) { entrega ->
+                        CardEntregaModelo(
+                            entrega = entrega,
+                            onClick = { onEditarEntrega(entrega) },
+                            onDeleteClick = { onExcluirEntrega(entrega) }
+                        )
+                    }
                 }
             }
-        }
 
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = Color(0xFFD5D5D5)
-        )
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = Color(0xFFD5D5D5)
+            )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(FundoPrototipo)
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 65.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = VermelhoPrototipo,
-                shadowElevation = 3.dp
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(FundoPrototipo)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 65.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = VermelhoPrototipo,
+                    shadowElevation = 3.dp
                 ) {
-                    Text(
-                        text = "Total do dia",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = totalFormatado,
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Total do dia",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = totalFormatado,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
